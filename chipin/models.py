@@ -1,5 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
+
 
 class Group(models.Model):
     name = models.CharField(max_length=100)
@@ -33,12 +35,25 @@ class Event(models.Model):
     group = models.ForeignKey(Group, related_name='events', on_delete=models.CASCADE)
     members = models.ManyToManyField(User, related_name='event_memberships', blank=True)  
 
+
     def calculate_share(self):
         members_count = self.group.members.count()
         if members_count == 0:
             return 0
         return self.total_spend / members_count
+    class Status(models.TextChoices):
+        PENDING  = "Pending",  "Pending"
+        ACTIVE   = "Active",   "Active"
+        ARCHIVED = "Archived", "Archived" 
 
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    archived_at = models.DateTimeField(null=True, blank=True)
+   
     def check_status(self):
         """ Check if all members' max spend can cover the event. """
         share = self.calculate_share()
@@ -48,3 +63,8 @@ class Event(models.Model):
                 return False
         self.status = 'Active'
         return True
+    def archive(self, save=True):
+        self.status = self.Status.ARCHIVED
+        self.archived_at = timezone.now()
+        if save:
+            self.save(update_fields=["status", "archived_at"])
